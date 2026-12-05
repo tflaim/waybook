@@ -1129,7 +1129,7 @@ class RecheckTests(unittest.TestCase):
     def test_add_refuses_lowercase_pem_header(self):
         self._refuse_add(secret_fixtures.rsa_private_key_header_lower(), "pem_private_key")
 
-    def test_add_refuses_sk_live_underscore(self):
+    def test_add_refuses_live_key_written_with_underscores(self):
         self._refuse_add(secret_fixtures.live_secret_key_underscore(), "sk_live")
 
     def test_add_refuses_sk_proj_underscore_before_body(self):
