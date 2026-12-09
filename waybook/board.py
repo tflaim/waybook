@@ -106,6 +106,7 @@ class Entry:
     archived_at: str | None = None
     archive_reason: str | None = None
     path: Path | None = field(default=None, repr=False)
+    _raw: dict | None = field(default=None, compare=False, repr=False)
 
 
 def now_str() -> str:
@@ -331,7 +332,7 @@ def parse_entry(text: str, path: Path | None = None) -> Entry:
         archive_reason=data.get("archive_reason") if isinstance(data.get("archive_reason"), str) else None,
         path=path,
     )
-    entry._raw = data  # type: ignore[attr-defined]
+    entry._raw = data
     return entry
 
 
@@ -379,7 +380,7 @@ def _published_mismatch(intended: Entry, parsed: Entry) -> str | None:
 
 
 def validate_entry(entry: Entry) -> None:
-    raw = getattr(entry, "_raw", None)
+    raw = entry._raw
     version = entry.schema_version if isinstance(entry.schema_version, int) else SUPPORTED
     if version not in (1, 2):
         raise errors.schema_invalid(SUPPORTED, "schema_version")
@@ -1619,7 +1620,7 @@ def add_entry(
         body_text,
         cfg["project_id"],
     )
-    entry._raw = _raw_from_entry(entry)  # type: ignore[attr-defined]
+    entry._raw = _raw_from_entry(entry)
     validate_entry(entry)
     path = board_dir(root) / "board" / section / filename_for(entry.id, created_at)
     if path.exists():
@@ -1672,7 +1673,7 @@ def apply_changes(entry: Entry, changes: dict, op: str) -> None:
         entry.supersedes_present = True
         if entry.supersedes is None and not isinstance(entry.supersedes, str):
             entry.supersedes = None
-    entry._raw = _raw_from_entry(entry)  # type: ignore[attr-defined]
+    entry._raw = _raw_from_entry(entry)
 
 
 def mark_resolved(root: Path, entry_id: str, resolution: str | None, note: str | None, agent: str) -> Entry:
@@ -1758,14 +1759,13 @@ def _select_entries_unlocked(root: Path, section: str | None, status: str | None
         raise errors.usage(f"section {section}")
     if status is not None and status not in ("open", "recorded", "resolved"):
         raise errors.usage(f"status {status}")
-    cfg = refresh_activity(root)
+    refresh_activity(root)
     entries = []
     for entry in load_entries(root, archived=archived):
         if section and entry.section != section:
             continue
         if status and entry.status != status:
             continue
-        entry._project_active = cfg.get("project_active", True)  # type: ignore[attr-defined]
         entries.append(entry)
     return _sort_entries(entries)
 

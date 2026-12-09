@@ -146,11 +146,6 @@ TOOLS = {
 }
 
 
-def parse_read_only(value: object) -> bool:
-    """Kept for callers of the old name; every MCP boolean uses parse_bool."""
-    return operations.parse_bool("read_only", value)
-
-
 def _call(name: str, args: dict, ctx: Context):
     operation = TOOLS.get(name)
     if operation is None:
