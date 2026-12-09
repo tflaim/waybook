@@ -45,7 +45,7 @@ def _tools() -> list[dict]:
         {
             "name": "board_warm_start",
             "description": (
-                "Return the short index as {text}, expanding sections that match query. "
+                "Return {text, entry_count, matched_count}, expanding sections that match query. "
                 "By default rewrites index.md and bumps usefulness for each match; read_only writes nothing."
             ),
             "inputSchema": {

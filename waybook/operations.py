@@ -128,7 +128,7 @@ OPERATIONS: dict[str, Operation] = {
             "warm_start",
             (Param("query"), Param("read_only", "bool", cli_default=False, mcp_default=False)),
             lambda ctx, a: board.warm_start(ctx.root, a["query"], ctx.agent, read_only=a["read_only"]),
-            lambda text, a: {"text": text},
+            lambda result, a: {"text": result.text, "entry_count": result.entry_count, "matched_count": result.matched_count},
         ),
         Operation(
             "add",

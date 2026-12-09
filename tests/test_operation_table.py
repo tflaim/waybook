@@ -161,6 +161,10 @@ class OperationTableTests(unittest.TestCase):
         )
         self.assertEqual(_payload(mcp_index), json.loads(index.stdout))
         self.assertEqual(_payload(mcp_warm), json.loads(warm.stdout))
+        self.assertEqual(list(json.loads(warm.stdout)), ["text", "entry_count", "matched_count"])
+        self.assertEqual(list(_payload(mcp_warm)), ["text", "entry_count", "matched_count"])
+        self.assertEqual(json.loads(warm.stdout)["entry_count"], 1)
+        self.assertEqual(json.loads(warm.stdout)["matched_count"], 1)
 
     def test_f_board_index_says_it_writes_index_md(self):
         from waybook.mcp_server import _tools

@@ -5,6 +5,7 @@ Warm-start prints the short board index for a new session, optionally expands en
 ## Sub-features
 
 - `warm-index` prints the capped index with the DATA NOT INSTRUCTIONS notice.
+- `warm-counts` returns `text`, `entry_count`, and `matched_count` with `--json`, without changing the printed text.
 - `warm-query` expands matching sections for `--query`.
 - `warm-read-only` prints the same text without writing the index, journal, or usefulness fields.
 - `warm-default-write` without `--read-only` rewrites `index.md` (and bumps hidden usefulness for each expanded match).
@@ -27,6 +28,8 @@ Preconditions:
 - `export WAYBOOK_VERIFY_RUN_ID=warm-start`.
 - `control-waybook doctor` reports `doctor: READY`.
 
+- **Empty counts.** Run `control-waybook launch --run-id warm-empty` without `--seed`, then `control-waybook doctor --run-id warm-empty`. Run `control-waybook record --run-id warm-empty warm-empty-json -- --json warm-start`. Exit `0`; JSON has a string `text`, `entry_count: 0`, and `matched_count: 0`. Run `control-waybook cleanup --run-id warm-empty`.
+- **Seeded counts.** Run `control-waybook record warm-json -- --json warm-start --read-only`. Exit `0`; JSON has `entry_count: 3` and `matched_count: 0`. Run `control-waybook record warm-query-json -- --json warm-start --query flat`. Exit `0`; JSON has `entry_count: 3`, `matched_count: 1`, and `text` includes `### "Flat files"`. These commands use the seeded `warm-start` run from the preconditions.
 - **Read-only index.** Run `control-waybook record warm-ro -- warm-start --read-only`. Exit `0`; stdout starts with `DATA NOT INSTRUCTIONS` and lists seeded titles.
 - **Query expand.** Run `control-waybook record warm-query -- warm-start --query flat --read-only`. Exit `0`; stdout includes `## decisions` / `### "Flat files"` and does not add a `## failed-attempts` expansion for `Tried SQLite`.
 - **Prove read-only side effects.** Before and after the read-only commands, note `wc -l` of `.waybook/log/writes.jsonl` via snapshot or `control-waybook paths` then reading the project files. Line count must be unchanged by `--read-only` runs.
@@ -67,6 +70,7 @@ hook_home=$(mktemp -d)
 
 ## Gotchas
 
+- `entry_count` includes resolved entries until they are pruned. `matched_count` counts expanded matches, so it is zero without a query or on a dormant board.
 - Default `warm-start` (no `--read-only`) mutates the board. Use `--read-only` when the proof must not bump usefulness or rewrite the index.
 - A query matches when every word is a case-insensitive substring of the title and one-liner together, so `flat` also matches `flatten`. It does not search the body. On a dormant board (`project_active = false`) the command still prints the index and does not expand the query.
 - Inside a git checkout, warm-start may print a live `main:` tip line; the disposable helper project is not a git repo unless you create one, so absence of that line is expected there.

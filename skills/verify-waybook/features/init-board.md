@@ -6,6 +6,7 @@ Initialize a board creates a usable `.waybook/` in an empty project so later com
 
 - `init-empty` creates schema v2 config, empty board sections, index, and logs.
 - `init-project-id` records the given `project_id` for PR links.
+- `init-symlink` refuses a symlink at `.waybook/README.md` with exit `9`, leaving its target unchanged.
 - `init-already` refuses a second `init` on the same board with exit `2` and `already initialized`.
 
 ## How to get to it (user POV)
@@ -26,6 +27,30 @@ Preconditions:
 - **Confirm usable.** Run `control-waybook record list-empty -- list`. Exit `0`; human list has no entry rows (header only) or an empty entries payload with `--json`.
 - **Confirm verify.** Run `control-waybook record verify-fresh -- verify`. Exit `0`; stdout is `ok`.
 - **Refuse second init.** Run `control-waybook record init-again -- init --project-id verify/demo`. Exit `2`; stderr contains `already initialized`.
+- **Refuse README symlink.** Launch has already initialized the board, so move that board aside before testing a fresh init. In the launched project, create a fresh `.waybook/` containing only a `README.md` symlink to a file containing `KEEP`. Run init through the helper. Exit `9` (`E_ACCESS_DENIED`); the target still contains exactly `KEEP` and its newline. Restore the original board afterward.
+
+```sh
+project=$(control-waybook paths | awk -F= '/^project=/{print $2}')
+test -n "$project"
+mv "$project/.waybook" "$project/.waybook-saved"
+mkdir "$project/.waybook"
+victim="$project/keep-target"
+printf 'KEEP\n' > "$victim"
+ln -s "$victim" "$project/.waybook/README.md"
+if control-waybook record init-symlink -- init --project-id verify/demo; then
+  init_status=0
+else
+  init_status=$?
+fi
+test "$init_status" -eq 9
+printf 'KEEP\n' | cmp - "$victim"
+test -L "$project/.waybook/README.md"
+test ! -e "$project/.waybook/config.toml"
+rm "$project/.waybook/README.md"
+rmdir "$project/.waybook"
+mv "$project/.waybook-saved" "$project/.waybook"
+```
+
 - **Init via `--project`.** Create an empty directory beside the launched project and run `waybook --project <path> init --project-id verify/other` from a cwd that has no board. Exit `0`; stdout contains `initialized`; `<path>/.waybook/config.toml` contains `project_id = "verify/other"`. Do not use `control-waybook cli` for this: that cwd is already a board, and init of a different path is denied.
 
 ```sh
