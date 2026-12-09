@@ -33,7 +33,7 @@ Waybook is modest on purpose:
 
 - Three sections, one markdown file per note, with a versioned schema (currently v2) and a migrator.
 - Writes go through the CLI, or through the MCP server, which uses the same code. Notes are append-only, stored read-only (`0444`), and covered by a hash chain. `waybook verify` detects a hand edit.
-- `warm-start` prints a short index, about 40 lines. A query expands the notes whose title or one-liner matches. By default it rewrites `index.md` and, when a query expands a match, bumps that note's hidden usefulness counter. `--read-only` prints the same text and writes nothing. In a git checkout it also prints the live tip of the default branch and flags an open note that names an older commit.
+- `warm-start` prints a short index, about 40 lines. A query expands the notes whose title or one-liner matches. JSON and MCP return `text`, `entry_count`, and `matched_count`; the printed text is unchanged. By default it rewrites `index.md` and, when a query expands a match, bumps that note's hidden usefulness counter. `--read-only` prints the same text and writes nothing. In a git checkout it also prints the live tip of the default branch and flags an open note that names an older commit.
 - `prune` archives a note because it was resolved, because its pull request merged or closed, or because its commit is on the default branch. It never archives by age. The archive is never deleted.
 - A closeout skill, a session-end `flush` hook for pending notes, and a one-shot silence `watchdog`.
 - A stdio MCP server, so an agent can call the board as tools.
@@ -51,7 +51,7 @@ waybook list
 waybook show <id>
 ```
 
-`waybook list` counts the entries on the board. `waybook show <id>` is the note a later job would be citing. `.waybook/log/audit.jsonl` records adds, resolves, and prunes. It does not record warm-start, so count those in the job log.
+Use `waybook --json warm-start` to read `entry_count` (all non-archived entries, including resolved entries until pruned) and `matched_count` (query matches expanded; zero without a query or on a dormant project). Record usage as `waybook: entries=<N|unknown> matched=<M|unknown> cited=<ids|none>`: entries is the total, matched is the number of expanded matches, and cited lists the entry ids actually used. Use `unknown` when a count is unavailable and `none` when no entry was cited. Recognize citation ids with `\b(dec|thr|fal)-\d{8}-[0-9a-f]{6}\b`. `waybook show <id>` reads the cited note. `.waybook/log/audit.jsonl` records adds, resolves, and prunes; it does not record warm-start.
 
 ## Install
 
@@ -106,7 +106,7 @@ Global flags: `--json`, `--version` (print the package version and exit 0), `--p
 | `mark-resolved <id> [--resolution explicit] [--note TEXT]` | Set status, `resolved_at`, and `resolution` |
 | `prune [--dry-run]` | Archive resolved entries, entries whose pull request is merged or closed, or whose commit is on the default branch |
 | `index [--print]` | Regenerate `index.md` |
-| `warm-start [--query TEXT] [--read-only]` | Print the short index (with the live `main:` line in a git checkout) and expand sections whose title or one-liner match. The default rewrites `index.md` and bumps usefulness for each expanded match. `--read-only` writes nothing |
+| `warm-start [--query TEXT] [--read-only]` | Print the short index (with the live `main:` line in a git checkout) and expand sections whose title or one-liner match. The default rewrites `index.md` and bumps usefulness for each expanded match. `--read-only` writes nothing. JSON returns `text`, `entry_count`, and `matched_count`; the printed text is unchanged |
 | `verify` | Check the schema and the hash chain |
 | `migrate [--to 2]` | Migrate an older board |
 | `coordinator read <project_id> --reason TEXT [--section S]` | Cross-project read (coordinator only) |
@@ -126,7 +126,7 @@ These are the caps on one entry. What the product does not do is listed under Kn
 | --- | --- |
 | Title | One line (no line breaks or control characters). No character cap. The warm-start index shows about 150 characters of the title and one-liner together. |
 | One-liner | One line. No character cap. |
-| Body | 20,000 characters are stored. Truncation is automatic: there is no `--truncate` flag. `add`, `flush`, and MCP `board_add` keep a longer body by cutting it to that cap, backing up to the last newline before the cap when one fits, closing an open triple-backtick fence, and ending with `[truncated: omitted N characters]`. A body of 20,000 characters or fewer is stored unchanged. |
+| Body | 20,000 characters are stored. Truncation is automatic: there is no `--truncate` flag. `add`, `flush`, and MCP `board_add` keep a longer body by cutting it to that cap, backing up to the last newline before the cap when one fits, closing an open triple-backtick fence, and ending with `[truncated: omitted N characters]`. Trailing newlines are accepted and removed. A body of 20,000 characters or fewer is otherwise stored unchanged. |
 | Links | No cap on how many `commit:` and `pr:` links an entry can carry. Each ref is a single line. |
 
 `waybook verify` still rejects a hand-edited body longer than 20,000 characters.
@@ -147,7 +147,7 @@ These are the caps on one entry. What the product does not do is listed under Kn
 }
 ```
 
-Tools: `board_list`, `board_show`, `board_index` (regenerates `index.md` and returns `{"index": ...}`), `board_warm_start` (returns `{"text": ...}`; optional `read_only`; omitted, it writes the same way the CLI default does), `board_add`, `board_mark_resolved`, `board_prune` (`dry_run` defaults to true), and `coordinator_read`. The CLI and the MCP server run every operation through one table in `waybook/operations.py`, so arguments, defaults and errors match. A missing required argument is `E_USAGE`, and so is a boolean that isn't true/false, yes/no or 1/0.
+Tools: `board_list`, `board_show`, `board_index` (regenerates `index.md` and returns `{"index": ...}`), `board_warm_start` (returns `{"text": ..., "entry_count": N, "matched_count": M}`; the text is unchanged; optional `read_only`; omitted, it writes the same way the CLI default does), `board_add`, `board_mark_resolved`, `board_prune` (`dry_run` defaults to true), and `coordinator_read`. The CLI and the MCP server run every operation through one table in `waybook/operations.py`, so arguments, defaults and errors match. A missing required argument is `E_USAGE`, and so is a boolean that isn't true/false, yes/no or 1/0.
 
 ## Hooks and closeout
 

@@ -226,8 +226,8 @@ def dispatch(rest: list[str], json_out: bool, project: str | None, agent: str | 
         return 0
     if args.cmd == "warm-start":
         arguments = {"query": args.query, "read_only": args.read_only}
-        text, payload, _ = operations.run("warm_start", arguments, ctx, "cli")
-        _emit(payload, json_out, text)
+        result, payload, _ = operations.run("warm_start", arguments, ctx, "cli")
+        _emit(payload, json_out, result.text)
         return 0
     if args.cmd == "verify":
         verify(root)

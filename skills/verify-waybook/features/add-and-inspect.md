@@ -9,6 +9,7 @@ Add and inspect lets a user append one markdown entry to a section and read it b
 - `add-thread` appends an `open-threads` entry.
 - `list-section` filters the table by `--section`.
 - `show-entry` prints front matter and body without a usefulness field.
+- `add-body-newlines` accepts a body ending in three newlines and stores it without trailing newlines.
 - `add-json` returns `{"id":"..."}` for scripting.
 
 ## How to get to it (user POV)
@@ -30,7 +31,22 @@ Preconditions:
 - **Show entry.** Capture the id from the add transcript, then run `control-waybook record show-decision -- show <id>`. Exit `0`; output includes `title: Flat files`, `one_liner: No DB`, `source_agent: verifier`, and does **not** include a `usefulness` line.
 - **Add other sections.** Run `control-waybook cli -- add failed-attempts --title "Tried SQLite" --one-liner "Locking issues"` and `control-waybook cli -- add open-threads --title "Wire prune to gh" --one-liner "Needs auth for PR lookup"`. Both exit `0`.
 - **List all.** Run `control-waybook record list-all -- list`. Exit `0`; all three titles appear.
-- **Proof.** Run `control-waybook snapshot after-add`. The snapshot's `dot-waybook/board/decisions/` contains a `0444` markdown file whose title is `Flat files`, and `cli-state.txt` lists the three entries.
+- **Trailing body newlines.** Create a body file ending in three newlines, then add it and read the stored body back. Both commands exit `0`; the JSON body is exactly `Body with trailing newlines`, and `verify` succeeds.
+
+```sh
+body_file=$(mktemp)
+printf 'Body with trailing newlines\n\n\n' > "$body_file"
+added=$(control-waybook cli -- add decisions \
+  --title "Trailing newlines" --one-liner "Body accepted" --body-file "$body_file")
+entry_id=${added#added }
+control-waybook record show-body-newlines -- --json show "$entry_id"
+control-waybook cli -- --json show "$entry_id" | \
+  python3 -c 'import json, sys; assert json.load(sys.stdin)["body"] == "Body with trailing newlines"'
+control-waybook record verify-body-newlines -- verify
+rm "$body_file"
+```
+
+- **Proof.** Run `control-waybook snapshot after-add`. The snapshot's `dot-waybook/board/decisions/` contains a `0444` markdown file whose title is `Flat files`, and `cli-state.txt` lists all four entries.
 
 ## Gotchas
 

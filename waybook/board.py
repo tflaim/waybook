@@ -19,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from waybook import errors
 from waybook.templates import BOARD_README, MIGRATION_V1_TO_V2, MIGRATIONS_MD
@@ -76,6 +77,12 @@ V1_FIELDS = (
     "last_useful_at",
     "usefulness",
 )
+
+
+class WarmStart(NamedTuple):
+    text: str
+    entry_count: int
+    matched_count: int
 
 
 @dataclass
@@ -507,9 +514,7 @@ def reject_secrets(*parts: object) -> None:
 def normalize_body(body: str | None) -> str:
     text = body or ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    if text.endswith("\n"):
-        text = text[:-1]
-    return text
+    return text.rstrip("\n")
 
 
 def truncation_pointer(omitted: int) -> str:
@@ -1098,25 +1103,35 @@ def locate(cwd: Path, project_flag: str | None, role: str, agent: str, *, for_in
 
 def init_project(root: Path, project_id: str | None = None, coordinator: bool = False, schema_version: int = SUPPORTED) -> None:
     root = Path(root)
-    root.mkdir(parents=True, exist_ok=True)
     base = board_dir(root)
     if (base / "config.toml").is_file():
         raise errors.usage("already initialized")
-    for section in SECTIONS:
-        (base / "board" / section).mkdir(parents=True, exist_ok=True)
-    (base / "archive").mkdir(parents=True, exist_ok=True)
-    (base / "log").mkdir(parents=True, exist_ok=True)
-    pending = base / ".pending"
-    pending.mkdir(parents=True, exist_ok=True)
-    (pending / ".keep").write_text("", encoding="utf-8")
-    (base / "log" / "writes.jsonl").write_text("", encoding="utf-8")
-    (base / "log" / "audit.jsonl").write_text("", encoding="utf-8")
-    (base / "index.md").write_text("", encoding="utf-8")
-    (base / "README.md").write_bytes(BOARD_README.encode("utf-8"))
     migrations = MIGRATIONS_MD if schema_version >= 2 else (
         "# Waybook schema migrations\n\nSchema v1 is the original entry format: frontmatter without `supersedes`.\n"
     )
-    (base / "MIGRATIONS.md").write_bytes(migrations.encode("utf-8"))
+    plan = [
+        *((base / "board" / section, None) for section in SECTIONS),
+        (base / "archive", None),
+        (base / "log", None),
+        (base / ".pending", None),
+        (base / ".pending" / ".keep", b""),
+        (base / "log" / "writes.jsonl", b""),
+        (base / "log" / "audit.jsonl", b""),
+        (base / "index.md", b""),
+        (base / "README.md", BOARD_README.encode("utf-8")),
+        (base / "MIGRATIONS.md", migrations.encode("utf-8")),
+    ]
+    for path, data in plan:
+        if data is None:
+            _assert_no_waybook_symlink(path)
+        else:
+            _assert_exclusive_regular(path)
+    root.mkdir(parents=True, exist_ok=True)
+    for path, data in plan:
+        if data is None:
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            _atomic_write(path, data)
     cfg = {
         "schema_version": schema_version,
         "project_id": project_id or root.name,
@@ -2250,7 +2265,7 @@ def _bump_usefulness(root: Path, entry: Entry) -> None:
         touch_heartbeat(root)
 
 
-def warm_start(root: Path, query: str | None, agent: str, read_only: bool = False) -> str:
+def warm_start(root: Path, query: str | None, agent: str, read_only: bool = False) -> WarmStart:
     """Print the short index and expand query matches.
 
     The default call rewrites index.md and, for each expanded match, bumps the
@@ -2264,17 +2279,19 @@ def warm_start(root: Path, query: str | None, agent: str, read_only: bool = Fals
         return _warm_start_unlocked(root, query, read_only=False)
 
 
-def _warm_start_unlocked(root: Path, query: str | None, read_only: bool = False) -> str:
+def _warm_start_unlocked(root: Path, query: str | None, read_only: bool = False) -> WarmStart:
     cfg = refresh_activity(root)
     active = bool(cfg.get("project_active", True))
     if not read_only:
         _regenerate_index(root)
     text = _live_index_text(root)
+    entries = load_entries(root, archived=False)
+    entry_count = len(entries)
     if not query or not active:
-        return text
-    matches = [entry for entry in _sort_entries(load_entries(root, archived=False)) if _matches(entry, query)]
+        return WarmStart(text, entry_count, 0)
+    matches = [entry for entry in _sort_entries(entries) if _matches(entry, query)]
     if not matches:
-        return text
+        return WarmStart(text, entry_count, 0)
     grouped: dict[str, list[Entry]] = {section: [] for section in SECTIONS}
     for entry in matches:
         grouped[entry.section].append(entry)
@@ -2291,7 +2308,7 @@ def _warm_start_unlocked(root: Path, query: str | None, read_only: bool = False)
             parts.append(f"one_liner: {quote_claim(entry.one_liner)}")
             if entry.body:
                 parts.append(f"body: {quote_claim(entry.body)}")
-    return "\n".join(parts).rstrip("\n") + "\n"
+    return WarmStart("\n".join(parts).rstrip("\n") + "\n", entry_count, len(matches))
 
 
 def flush(root: Path, agent: str, session_label: str = "session") -> None:
